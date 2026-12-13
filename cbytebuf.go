@@ -1,6 +1,7 @@
 package cbytebuf
 
 import (
+	"bytes"
 	"io"
 	"strconv"
 
@@ -41,28 +42,25 @@ func (b *CByteBuf) Cap() int {
 
 // ReadFrom implements io.ReaderFrom.
 func (b *CByteBuf) ReadFrom(r io.Reader) (n int64, err error) {
-	if b.h.Cap == 0 {
-		if err = b.Grow(64); err != nil {
-			return 0, err
-		}
-	}
 	for {
-		if b.t == b.h.Cap {
-			if err = b.Grow(b.h.Cap * 2); err != nil {
-				return 0, err
+		if b.h.Cap-b.h.Len < bytes.MinRead {
+			if err = b.h.Grow(b.h.Len + max(b.h.Cap*2, b.h.Len+bytes.MinRead)); err != nil {
+				return
 			}
 		}
-		b.t, err = r.Read(b.Bytes()[b.h.Len : b.h.Len+b.t])
-		if b.t < 0 {
+		var m int
+		m, err = r.Read(b.Bytes()[b.h.Len : b.h.Len+bytes.MinRead])
+		if m < 0 {
 			return n, ErrNegativeRead
 		}
-		b.h.Len += b.t
-		n += int64(b.t)
+		n += int64(m)
+		b.h.Len += m
 		if err == io.EOF {
-			return n, nil
+			err = nil
+			return
 		}
 		if err != nil {
-			return n, err
+			return
 		}
 	}
 }
