@@ -43,7 +43,7 @@ If you will use a lot of bytes.Buffer (or any analogues) you may notice that GC 
 even if you use sync.Pool. This occurs since all slices in the pools (or any storage) checks by GC during mark phase.
 
 The main approach of CbyteBuf is to avoid using any references and pointers inside it and, consecutive, avoid escapes to heap.
-In fact the instance of CbyteBuf contains only [SliceHeader](https://golang.org/pkg/reflect/#SliceHeader) and temporary int variable - one uintptr and three integers in result.
+In fact the instance of CbyteBuf contains only [SliceHeader](https://golang.org/pkg/reflect/#SliceHeader) - one uintptr and two integers in result (24 bytes in total).
 As result any new instance of CBB allocates in stack instead of heap.
 In fact allocations in heap occurs, but they produces by [cbyte](https://github.com/koykov/cbyte) and GC doesn't know nothing about them.
 

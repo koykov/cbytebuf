@@ -14,8 +14,6 @@ import (
 type CByteBuf struct {
 	// Header to manipulate buffer size and fast slice construction.
 	h cbyte.SliceHeader
-	// Helper temporary variable.
-	t int
 }
 
 // MarshallerTo interface to write struct like Protobuf.
@@ -73,14 +71,14 @@ func (b *CByteBuf) WriteTo(w io.Writer) (int64, error) {
 
 // Write implements io.Writer.
 func (b *CByteBuf) Write(data []byte) (int, error) {
-	if b.t = len(data); b.t == 0 {
+	if len(data) == 0 {
 		return 0, nil
 	}
 	if b.h.Data == 0 {
 		// First write, need to create internal byte slice.
 		// Check write after reset.
 		if b.h.Cap == 0 {
-			b.h.Cap = b.t * 2
+			b.h.Cap = len(data)
 		}
 		// Allocate byte array.
 		addr, err := cbyte.Init(b.h.Cap)
@@ -93,9 +91,9 @@ func (b *CByteBuf) Write(data []byte) (int, error) {
 		}
 	}
 
-	if b.h.Len+b.t > b.h.Cap {
+	if b.h.Len+len(data) > b.h.Cap {
 		// Increase capacity of the byte array due to not enough space in it.
-		err := b.Grow((b.h.Len + b.t) * 2)
+		err := b.Grow((b.h.Len + len(data)) * 2)
 		if err != nil {
 			return 0, err
 		}
@@ -104,7 +102,7 @@ func (b *CByteBuf) Write(data []byte) (int, error) {
 	// Append data to the buffer.
 	b.h.Len += cbyte.Memcpy(uint64(b.h.Data), uint64(b.h.Len), data)
 
-	return b.t, ErrOk
+	return len(data), ErrOk
 }
 
 // WriteMarshallerTo marshals data of struct implemented MarshallerTo interface into the buffer.
@@ -112,14 +110,15 @@ func (b *CByteBuf) WriteMarshallerTo(m MarshallerTo) (int, error) {
 	if m == nil {
 		return 0, ErrNilMarshaller
 	}
-	if b.t = m.Size(); b.t == 0 {
+	size := m.Size()
+	if size == 0 {
 		return 0, nil
 	}
-	err := b.Grow(b.t)
+	err := b.Grow(size)
 	if err != nil {
 		return 0, err
 	}
-	b.h.Len = b.t
+	b.h.Len = size
 	return m.MarshalTo(b.Bytes())
 }
 
