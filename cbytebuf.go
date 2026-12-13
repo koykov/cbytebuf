@@ -114,12 +114,18 @@ func (b *CByteBuf) WriteMarshallerTo(m MarshallerTo) (int, error) {
 	if size == 0 {
 		return 0, nil
 	}
-	err := b.Grow(size)
-	if err != nil {
-		return 0, err
+	if b.h.Data == 0 || b.h.Len+size > b.h.Cap {
+		err := b.Grow((b.h.Len + size) * 2)
+		if err != nil {
+			return 0, err
+		}
 	}
-	b.h.Len = size
-	return m.MarshalTo(b.Bytes())
+	n, err := m.MarshalTo(b.Bytes()[b.h.Len : b.h.Len+size])
+	if err != nil {
+		return n, err
+	}
+	b.h.Len += n
+	return n, nil
 }
 
 // WriteByte implements io.ByteWriter.
