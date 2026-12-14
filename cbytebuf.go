@@ -165,7 +165,11 @@ func (b *CByteBuf) WriteUint(u uint64) (int, error) {
 
 // WriteFloat writes float value in the buffer.
 func (b *CByteBuf) WriteFloat(f float64, prec int) (int, error) {
-	buf, err := b.subBuf(320 + prec)
+	delta := 327
+	if prec >= 0 {
+		delta = 311 + prec
+	}
+	buf, err := b.subBuf(delta)
 	if err != nil {
 		return 0, err
 	}
@@ -304,8 +308,10 @@ func (b *CByteBuf) release() {
 
 // Grow buffer and return new space as a sub-buffer.
 func (b *CByteBuf) subBuf(len int) ([]byte, error) {
-	if err := b.Grow(b.h.Len + len); err != nil {
-		return nil, err
+	if b.h.Data == 0 || b.h.Cap-b.h.Len < len {
+		if err := b.Grow((b.h.Len + len) * 2); err != nil {
+			return nil, err
+		}
 	}
 	bufH := cbyte.SliceHeader{
 		Data: b.h.Data + uintptr(b.h.Len),
