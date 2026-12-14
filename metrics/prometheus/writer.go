@@ -8,7 +8,7 @@ var (
 	promCbytebufPool    prometheus.Gauge
 	promCbytebufPoolMem prometheus.Gauge
 
-	_ = NewPrometheusMetrics
+	_ = NewWriter
 )
 
 func init() {
@@ -32,21 +32,26 @@ func init() {
 	prometheus.MustRegister(promCbytebufAcq, promCbytebufRel, promCbytebufPool, promCbytebufPoolMem)
 }
 
-// PrometheusMetrics implement cbytebuf.MetricsWriter interface.
-type PrometheusMetrics struct{}
+type Writer interface {
+	PoolAcquire(cap uint64)
+	PoolRelease(cap uint64)
+}
 
-func NewPrometheusMetrics() *PrometheusMetrics {
-	m := &PrometheusMetrics{}
+// writer implement cbytebuf.MetricsWriter interface.
+type writer struct{}
+
+func NewWriter() Writer {
+	m := &writer{}
 	return m
 }
 
-func (m PrometheusMetrics) PoolAcquire(cap uint64) {
+func (m writer) PoolAcquire(cap uint64) {
 	promCbytebufAcq.WithLabelValues().Add(1)
 	promCbytebufPool.Sub(1)
 	promCbytebufPoolMem.Sub(float64(cap))
 }
 
-func (m PrometheusMetrics) PoolRelease(cap uint64) {
+func (m writer) PoolRelease(cap uint64) {
 	promCbytebufRel.WithLabelValues().Add(1)
 	promCbytebufPool.Add(1)
 	promCbytebufPoolMem.Add(float64(cap))
