@@ -41,7 +41,7 @@ func (b *CByteBuf) Cap() int {
 // ReadFrom implements io.ReaderFrom.
 func (b *CByteBuf) ReadFrom(r io.Reader) (n int64, err error) {
 	for {
-		if b.h.Cap-b.h.Len < bytes.MinRead {
+		if b.h.Data == 0 || b.h.Cap-b.h.Len < bytes.MinRead {
 			if err = b.h.Grow(b.h.Len + max(b.h.Cap*2, b.h.Len+bytes.MinRead)); err != nil {
 				return
 			}
@@ -165,7 +165,19 @@ func (b *CByteBuf) WriteUint(u uint64) (int, error) {
 
 // WriteFloat writes float value in the buffer.
 func (b *CByteBuf) WriteFloat(f float64, prec int) (int, error) {
-	buf, err := b.subBuf(320 + prec)
+	// Check useless precision.
+	if prec < 0 {
+		prec = -1
+	}
+	if prec > 17 {
+		prec = 17
+	}
+	// Calculate grow delta.
+	delta := 327
+	if prec >= 0 {
+		delta = 311 + prec
+	}
+	buf, err := b.subBuf(delta)
 	if err != nil {
 		return 0, err
 	}
@@ -224,18 +236,21 @@ func (b *CByteBuf) Grow(cap int) error {
 	return ErrOk
 }
 
-// GrowDelta increases or decrease capacity of the buffer using delta value.
+// GrowDelta increases capacity of the buffer using delta value.
 //
 // Delta may be negative, but if delta will less than -capacity, the error will be triggered.
 func (b *CByteBuf) GrowDelta(delta int) error {
 	return b.Grow(b.h.Cap + delta)
 }
 
-// GrowLen increases or decrease length of the buffer.
+// GrowLen increases length of the buffer.
 //
 // May increase capacity if needed.
 func (b *CByteBuf) GrowLen(len int) error {
-	if b.h.Cap < len {
+	if len < 0 {
+		return ErrNegativeLen
+	}
+	if b.h.Data == 0 || b.h.Cap < len {
 		err := b.Grow(len)
 		if err != nil {
 			return err
@@ -304,8 +319,10 @@ func (b *CByteBuf) release() {
 
 // Grow buffer and return new space as a sub-buffer.
 func (b *CByteBuf) subBuf(len int) ([]byte, error) {
-	if err := b.Grow(b.h.Len + len); err != nil {
-		return nil, err
+	if b.h.Data == 0 || b.h.Cap-b.h.Len < len {
+		if err := b.Grow((b.h.Len + len) * 2); err != nil {
+			return nil, err
+		}
 	}
 	bufH := cbyte.SliceHeader{
 		Data: b.h.Data + uintptr(b.h.Len),

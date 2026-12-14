@@ -9,9 +9,9 @@ type Pool struct {
 	p sync.Pool
 }
 
-// P is a default instance of native pool for simple cases.
+// p is a default instance of native pool for simple cases.
 // Just call cbytebuf.Acquire() and cbytebuf.Release().
-var P Pool
+var p Pool
 
 // Get old byte buffer from the pool or create a new byte buffer.
 func (p *Pool) Get() *CByteBuf {
@@ -37,10 +37,10 @@ func (p *Pool) Put(b *CByteBuf) {
 
 // Acquire gets byte buffer from default pool instance.
 func Acquire() *CByteBuf {
-	return P.Get()
+	return p.Get()
 }
 
 // Release puts byte buffer back to default pool instance.
 func Release(b *CByteBuf) {
-	P.Put(b)
+	p.Put(b)
 }
