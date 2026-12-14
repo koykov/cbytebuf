@@ -1,21 +1,19 @@
 package cbytebuf
 
 import (
+	"bytes"
 	"io"
-	"reflect"
 	"strconv"
 
 	"github.com/koykov/byteconv"
-	"github.com/koykov/cbyte"
+	"github.com/koykov/cbyte/v2"
 )
 
 // CByteBuf is a variable-size alloc-free buffer based on cbyte array.
 // Also, no escapes to the heap since buffer doesn't contain any pointer.
 type CByteBuf struct {
 	// Header to manipulate buffer size and fast slice construction.
-	h reflect.SliceHeader
-	// Helper temporary variable.
-	t int
+	h cbyte.SliceHeader
 }
 
 // MarshallerTo interface to write struct like Protobuf.
@@ -42,28 +40,25 @@ func (b *CByteBuf) Cap() int {
 
 // ReadFrom implements io.ReaderFrom.
 func (b *CByteBuf) ReadFrom(r io.Reader) (n int64, err error) {
-	if b.h.Cap == 0 {
-		if err = b.Grow(64); err != nil {
-			return 0, err
-		}
-	}
 	for {
-		if b.t == b.h.Cap {
-			if err = b.Grow(b.h.Cap * 2); err != nil {
-				return 0, err
+		if b.h.Cap-b.h.Len < bytes.MinRead {
+			if err = b.h.Grow(b.h.Len + max(b.h.Cap*2, b.h.Len+bytes.MinRead)); err != nil {
+				return
 			}
 		}
-		b.t, err = r.Read(b.Bytes()[b.t:])
-		if b.t < 0 {
+		var m int
+		m, err = r.Read(b.Bytes()[b.h.Len : b.h.Len+bytes.MinRead])
+		if m < 0 {
 			return n, ErrNegativeRead
 		}
-		b.h.Len += b.t
-		n += int64(b.t)
+		n += int64(m)
+		b.h.Len += m
 		if err == io.EOF {
-			return n, nil
+			err = nil
+			return
 		}
 		if err != nil {
-			return n, err
+			return
 		}
 	}
 }
@@ -76,23 +71,29 @@ func (b *CByteBuf) WriteTo(w io.Writer) (int64, error) {
 
 // Write implements io.Writer.
 func (b *CByteBuf) Write(data []byte) (int, error) {
-	b.t = len(data)
+	if len(data) == 0 {
+		return 0, nil
+	}
 	if b.h.Data == 0 {
 		// First write, need to create internal byte slice.
 		// Check write after reset.
 		if b.h.Cap == 0 {
-			b.h.Cap = b.t * 2
+			b.h.Cap = len(data)
 		}
 		// Allocate byte array.
-		b.h.Data = uintptr(cbyte.Init(b.h.Cap))
+		addr, err := cbyte.Init(b.h.Cap)
+		if err != nil {
+			return 0, err
+		}
+		b.h.Data = uintptr(addr)
 		if b.h.Data == 0 {
 			return 0, ErrBadAlloc
 		}
 	}
 
-	if b.h.Len+b.t > b.h.Cap {
+	if b.h.Len+len(data) > b.h.Cap {
 		// Increase capacity of the byte array due to not enough space in it.
-		err := b.Grow((b.h.Len + b.t) * 2)
+		err := b.Grow((b.h.Len + len(data)) * 2)
 		if err != nil {
 			return 0, err
 		}
@@ -101,7 +102,7 @@ func (b *CByteBuf) Write(data []byte) (int, error) {
 	// Append data to the buffer.
 	b.h.Len += cbyte.Memcpy(uint64(b.h.Data), uint64(b.h.Len), data)
 
-	return b.t, ErrOk
+	return len(data), ErrOk
 }
 
 // WriteMarshallerTo marshals data of struct implemented MarshallerTo interface into the buffer.
@@ -109,18 +110,29 @@ func (b *CByteBuf) WriteMarshallerTo(m MarshallerTo) (int, error) {
 	if m == nil {
 		return 0, ErrNilMarshaller
 	}
-	b.t = m.Size()
-	err := b.Grow(b.t)
-	if err != nil {
-		return 0, err
+	size := m.Size()
+	if size == 0 {
+		return 0, nil
 	}
-	b.h.Len = b.t
-	return m.MarshalTo(b.Bytes())
+	if b.h.Data == 0 || b.h.Len+size > b.h.Cap {
+		err := b.Grow((b.h.Len + size) * 2)
+		if err != nil {
+			return 0, err
+		}
+	}
+	n, err := m.MarshalTo(b.Bytes()[b.h.Len : b.h.Len+size])
+	if err != nil {
+		return n, err
+	}
+	b.h.Len += n
+	return n, nil
 }
 
 // WriteByte implements io.ByteWriter.
 func (b *CByteBuf) WriteByte(c byte) error {
-	_, err := b.Write([]byte{c})
+	var buf [1]byte
+	buf[0] = c
+	_, err := b.Write(buf[:])
 	return err
 }
 
@@ -176,25 +188,35 @@ func (b *CByteBuf) Grow(cap int) error {
 	if cap < 0 {
 		return ErrNegativeCap
 	}
+	if cap == 0 {
+		return nil
+	}
 	if b.h.Data != 0 && b.h.Cap >= cap {
 		// Buffer has necessary space actually.
 		return ErrOk
 	}
-	// Save new capacity.
-	b.h.Cap = cap
-	if b.h.Len > b.h.Cap {
-		// Trim length to new capacity.
-		b.h.Len = b.h.Cap
-	}
 
 	// Allocate memory.
+	size := max(b.h.Cap, cap)
 	if b.h.Data == 0 {
 		// Grow after reset detected.
 		// Allocate byte array.
-		b.h.Data = uintptr(cbyte.Init(b.h.Cap))
+		addr, err := cbyte.Init(size)
+		if err != nil {
+			return err
+		}
+		b.h.Data = uintptr(addr)
 	} else {
 		// Reallocate byte array.
-		b.h.Data = uintptr(cbyte.GrowHeader(b.h))
+		if err := b.h.Grow(size); err != nil {
+			return err
+		}
+	}
+	// Save new capacity.
+	b.h.Cap = size
+	if b.h.Len > b.h.Cap {
+		// Trim length to new capacity.
+		b.h.Len = b.h.Cap
 	}
 	if b.h.Data == 0 {
 		return ErrBadAlloc
@@ -225,7 +247,7 @@ func (b *CByteBuf) GrowLen(len int) error {
 
 // Bytes returns contents of the buffer.
 func (b *CByteBuf) Bytes() []byte {
-	return cbyte.Bytes(b.h)
+	return b.h.Bytes()
 }
 
 // AppendBytes appends buffer value to destination and return it.
@@ -276,7 +298,7 @@ func (b *CByteBuf) release() {
 		return
 	}
 	// Free memory and reset pointer.
-	cbyte.ReleaseHeader(b.h)
+	b.h.Release()
 	b.h.Data = 0
 }
 
@@ -285,10 +307,10 @@ func (b *CByteBuf) subBuf(len int) ([]byte, error) {
 	if err := b.Grow(b.h.Len + len); err != nil {
 		return nil, err
 	}
-	bufH := reflect.SliceHeader{
+	bufH := cbyte.SliceHeader{
 		Data: b.h.Data + uintptr(b.h.Len),
 		Len:  0,
 		Cap:  len,
 	}
-	return cbyte.Bytes(bufH), nil
+	return bufH.Bytes(), nil
 }
