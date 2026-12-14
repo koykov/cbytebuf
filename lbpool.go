@@ -46,9 +46,14 @@ func (p *LBPool) Put(b *CByteBuf) {
 	if b.h.Data == 0 {
 		return
 	}
+	p.once.Do(func() {
+		p.lbp.Size = p.Size
+		p.lbp.ReleaseFactor = p.ReleaseFactor
+	})
+	size := b.h.Cap
 	b.ResetLen()
 	if p.lbp.Put(b) {
-		metricsHandler.PoolRelease(uint64(b.h.Cap))
+		metricsHandler.PoolRelease(uint64(size))
 	}
 }
 
