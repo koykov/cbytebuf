@@ -1,5 +1,5 @@
-github.com/koykov/byteconv v1.0.0 h1:C8NThxj3Vcmv7f1h384Ti7F9zjVDnOy9AZj9KxTaYqM=
-github.com/koykov/byteconv v1.0.0/go.mod h1:viZknv/akQJrXOQS3bZu2U7TE+gjA03LFQpSsRExZR4=
+github.com/koykov/byteconv v1.0.1 h1:5Yb6++P+HnipDW/V9rHXR7CyS0ZFncspT4isvt65fFA=
+github.com/koykov/byteconv v1.0.1/go.mod h1:viZknv/akQJrXOQS3bZu2U7TE+gjA03LFQpSsRExZR4=
 github.com/koykov/cbyte/v2 v2.0.0 h1:Lubx8GqgbjqHp1UybmM3xWjOhOt9aQUmVzb7Wdv+UgI=
 github.com/koykov/cbyte/v2 v2.0.0/go.mod h1:Z9/9EnPcA8xq4XKnd2x13lMyTaA1nTXC3qXLhiGVjvk=
 github.com/koykov/lbpool v1.0.2 h1:PdqlS6KzYVdHP2nBl/TIpYLPYpicHLZvPw/d8ooJSQs=
