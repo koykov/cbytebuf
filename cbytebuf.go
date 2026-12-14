@@ -228,17 +228,20 @@ func (b *CByteBuf) Grow(cap int) error {
 	return ErrOk
 }
 
-// GrowDelta increases or decrease capacity of the buffer using delta value.
+// GrowDelta increases capacity of the buffer using delta value.
 //
 // Delta may be negative, but if delta will less than -capacity, the error will be triggered.
 func (b *CByteBuf) GrowDelta(delta int) error {
 	return b.Grow(b.h.Cap + delta)
 }
 
-// GrowLen increases or decrease length of the buffer.
+// GrowLen increases length of the buffer.
 //
 // May increase capacity if needed.
 func (b *CByteBuf) GrowLen(len int) error {
+	if len < 0 {
+		return ErrNegativeLen
+	}
 	if b.h.Cap < len {
 		err := b.Grow(len)
 		if err != nil {
