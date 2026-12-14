@@ -41,7 +41,7 @@ func (b *CByteBuf) Cap() int {
 // ReadFrom implements io.ReaderFrom.
 func (b *CByteBuf) ReadFrom(r io.Reader) (n int64, err error) {
 	for {
-		if b.h.Cap-b.h.Len < bytes.MinRead {
+		if b.h.Data == 0 || b.h.Cap-b.h.Len < bytes.MinRead {
 			if err = b.h.Grow(b.h.Len + max(b.h.Cap*2, b.h.Len+bytes.MinRead)); err != nil {
 				return
 			}
@@ -165,6 +165,14 @@ func (b *CByteBuf) WriteUint(u uint64) (int, error) {
 
 // WriteFloat writes float value in the buffer.
 func (b *CByteBuf) WriteFloat(f float64, prec int) (int, error) {
+	// Check useless precision.
+	if prec < 0 {
+		prec = -1
+	}
+	if prec > 17 {
+		prec = 17
+	}
+	// Calculate grow delta.
 	delta := 327
 	if prec >= 0 {
 		delta = 311 + prec
@@ -242,7 +250,7 @@ func (b *CByteBuf) GrowLen(len int) error {
 	if len < 0 {
 		return ErrNegativeLen
 	}
-	if b.h.Cap < len {
+	if b.h.Data == 0 || b.h.Cap < len {
 		err := b.Grow(len)
 		if err != nil {
 			return err
