@@ -130,7 +130,9 @@ func (b *CByteBuf) WriteMarshallerTo(m MarshallerTo) (int, error) {
 
 // WriteByte implements io.ByteWriter.
 func (b *CByteBuf) WriteByte(c byte) error {
-	_, err := b.Write([]byte{c})
+	var buf [1]byte
+	buf[0] = c
+	_, err := b.Write(buf[:])
 	return err
 }
 
